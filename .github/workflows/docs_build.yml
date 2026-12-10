@@ -1,0 +1,54 @@
+name: Check documentation build
+
+# Builds the website for every PR that touches the docs or their build
+# configuration, so a change that breaks the build is caught before it gets
+# merged. The deployment itself happens in publish_docs.yml.
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - 'docs/**'
+      - 'mkdocs.yml'
+      - 'netlify.toml'
+      - 'requirements.in'
+      - 'requirements.txt'
+      - 'requirements-build.in'
+      - 'requirements-build.txt'
+      - '.github/workflows/docs_build.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build docs
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
+        with:
+          egress-policy: audit
+
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same installation as publish_docs.yml, so the check builds the site
+      # the same way the deployment does.
+      - name: Install dependencies
+        run: |
+          pip3 install --require-hashes -r requirements-build.txt
+          pip3 install --require-hashes --no-build-isolation -r requirements.txt
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      # No URUNC_ANALYTICS here: analytics are turned on only for urunc.io.
+      - name: Build MkDocs site
+        run: mkdocs build --strict --site-dir site
